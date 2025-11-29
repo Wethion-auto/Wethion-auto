@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>今日の天気でファッション提案</title>
+  <style>
+    /* 全体の背景と文字 */
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, "YuGothic", "Yu Gothic", "Meiryo", sans-serif;
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(180deg, #4b5563, #020617); /* デフォは曇り寄り */
+      color: #111827;
+      transition: background 0.8s ease;
+    }
+
+    /* === 天気別の背景をかなり極端にする === */
+    /* 快晴・晴れ */
+    body.weather-sunny {
+      background:
+        radial-gradient(circle at 20% 0%, rgba(251, 191, 36, 0.9), transparent 60%),
+        linear-gradient(180deg, #38bdf8, #0ea5e9);
+    }
+
+    /* くもり */
+    body.weather-cloudy {
+      background: linear-gradient(180deg, #6b7280, #111827);
+    }
+
+    /* 雨・雷 */
+    body.weather-rainy,
+    body.weather-thunder {
+      background: linear-gradient(180deg, #020617, #020617 40%, #1e293b);
+    }
+
+    /* 雪 */
+    body.weather-snowy {
+      background:
+        radial-gradient(circle at top, rgba(255,255,255,0.9), transparent 55%),
+        linear-gradient(180deg, #e5e7eb, #9ca3af);
+    }
+
+    /* 雨のエフェクト用オーバーレイ */
+    .rain-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      background-image:
+        linear-gradient(120deg, rgba(255, 255, 255, 0.3) 0, rgba(255, 255, 255, 0.3) 1px, transparent 1px),
+        linear-gradient(60deg, rgba(255, 255, 255, 0.22) 0, rgba(255, 255, 255, 0.22) 1px, transparent 1px);
+      background-size: 2px 40px;
+      animation: rainMove 0.6s linear infinite;
+    }
+    body.weather-rainy .rain-overlay,
+    body.weather-thunder .rain-overlay {
+      opacity: 0.7;   /* さっきより強めに表示 */
+    }
+
+    @keyframes rainMove {
+      0%   { background-position: 0 -40px, 0 -40px; }
+      100% { background-position: 0 0,    0 0; }
+    }
+
+    /* 上のヘッダー */
+    header {
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(18px);
+      color: #f9fafb;
+      padding: 18px 24px;
+      text-align: center;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.5);
+    }
+
+    h1 {
+      font-size: 22px;
+      margin: 0;
+      letter-spacing: 0.04em;
+    }
+
+    .subtitle {
+      font-size: 12px;
+      color: #9ca3af;
+      margin-top: 4px;
+    }
+
+    /* 中央のカード（背景を半透明にして外の天気が透けるように） */
+    main {
+      max-width: 720px;
+      margin: 32px auto;
+      padding: 20px 18px 24px;
+      background: rgba(249, 250, 251, 0.85);
+      border-radius: 24px;
+      box-shadow:
+        0 18px 40px rgba(15, 23, 42, 0.6),
+        0 0 0 1px rgba(148, 163, 184, 0.4);
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      position: relative;
+      z-index: 1; /* 雨オーバーレイより上に */
+      backdrop-filter: blur(10px);
+    }
+
+    /* ボタン＆セレクトまわり */
+    .controls {
+      margin-top: 4px;
+      text-align: center;
+    }
+
+    .row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 13px;
+      color: #4b5563;
+    }
+
+    .row label {
+      font-weight: 600;
+    }
+
+    .row select {
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid #cbd5f5;
+      background: #f9fafb;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .row select:focus {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 1px rgba(37,99,235,0.4);
+    }
+
+    button {
+      margin-top: 6px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      border: none;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.7);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px rgba(37, 99, 235, 0.85);
+      filter: brightness(1.04);
+    }
+
+    button:active {
+      transform: translateY(0);
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.5);
+      filter: brightness(0.98);
+    }
+
+    /* セクションタイトル */
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 18px;
+      margin-bottom: 6px;
+      color: #374151;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    /* 各ブロック（天気・ファッション・アドバイス） */
+    #weather, #fashion, #tips {
+      white-space: pre-line;
+      font-size: 14px;
+      line-height: 1.7;
+      color: #111827;
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: rgba(249, 250, 251, 0.95);
+      margin-top: 4px;
+      border: 1px solid rgba(209, 213, 219, 0.9);
+    }
+
+    /* タグ */
+    .tag {
+      display: inline-block;
+      font-size: 11px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.07);
+      color: #1f2933;
+      margin-right: 6px;
+      margin-top: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      backdrop-filter: blur(8px);
+    }
+
+    /* おすすめアイテム（カード表示） */
+    #items {
+      margin-top: 4px;
+    }
+
+    .items-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .item-card {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.03);
+      border: 1px solid rgba(148, 163, 184, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .item-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #111827;
+    }
+
+    .item-meta {
+      font-size: 11px;
+      color: #6b7280;
+    }
+
+    .item-link {
+      font-size: 12px;
+      margin-top: 2px;
+      color: #2563eb;
+      text-decoration: none;
+    }
+
+    .item-link:hover {
+      text-decoration: underline;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 11px;
+      color: #d1d5db;
+      margin-bottom: 16px;
+    }
+
+    /* スマホ */
+    @media (max-width: 600px) {
+      main {
+        margin: 16px 12px 20px;
+        padding: 16px 14px 20px;
+      }
+      h1 {
+        font-size: 18px;
+      }
+      button {
+        width: 100%;
+      }
+      .row {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 雨アニメ用オーバーレイ -->
+  <div class="rain-overlay"></div>
+
+  <header>
+    <h1>今日の天気でファッション提案</h1>
+    <div class="subtitle">※ エリア＆メンズ／レディースを選んでコーデ案を見るアプリ</div>
+  </header>
+
+  <main>
+    <div class="controls">
+      <div class="row">
+        <label for="location">エリア：</label>
+        <select id="location">
+          <option value="tokyo">東京（新宿あたり）</option>
+          <option value="wakoshi">和光市</option>
+          <option value="sapporo">札幌</option>
+          <option value="osaka">大阪</option>
+          <option value="fukuoka">福岡</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="gender">スタイル：</label>
+        <select id="gender">
+          <option value="men">メンズ</option>
+          <option value="women">レディース</option>
+        </select>
+      </div>
+      <button id="load">この条件でコーデ案を出す</button>
+    </div>
+
+    <div class="section-title">今日の天気</div>
+    <div id="weather">エリアとスタイルを選んでボタンを押すと、天気が表示されます。</div>
+
+    <div class="section-title">おすすめファッション</div>
+    <div id="fashion">気温・体感・天気をもとに、その日の服装を提案します。</div>
+
+    <div class="section-title">ワンポイントアドバイス</div>
+    <div id="tips">寒暖差・雨・紫外線などに合わせた＋αの工夫を表示します。</div>
+
+    <div class="section-title">タグ</div>
+    <div id="tags"></div>
+
+    <div class="section-title">おすすめアイテム例（外部サイトへのリンク）</div>
+    <div id="items"></div>
+  </main>
+
+  <footer>
+    Powered by Open-Meteo API（無料天気API） / Made by taki（予定）
+  </footer>
+
+  <script>
+    // エリアごとの緯度・経度テーブル
+    const LOCATIONS = {
+      tokyo:   { label: "東京（新宿あたり）", lat: 35.6895, lon: 139.6917 },
+      wakoshi: { label: "和光市",             lat: 35.7880, lon: 139.6050 },
+      sapporo: { label: "札幌",               lat: 43.0621, lon: 141.3544 },
+      osaka:   { label: "大阪（梅田あたり）", lat: 34.7025, lon: 135.4959 },
+      fukuoka: { label: "福岡（天神あたり）", lat: 33.5902, lon: 130.4017 }
+    };
+
+    // 簡易・おすすめアイテムDB（あとでURLをアフィリリンクに差し替えればOK）
+    const PRODUCT_DB = [
+      {
+        id: "winter_outer_men",
+        label: "メンズ・冬用ロングコート／ダウン",
+        shop: "ZOZOTOWN（メンズアウター）",
+        url: "https://zozo.jp/men-category/jacket-coat/"
+      },
+      {
+        id: "winter_outer_men",
+        label: "メンズ・中綿ジャケット",
+        shop: "ユニクロ（メンズアウター）",
+        url: "https://www.uniqlo.com/jp/ja/men/outerwear"
+      },
+      {
+        id: "winter_outer_women",
+        label: "レディース・ロングコート／ダウン",
+        shop: "ZOZOTOWN（レディースコート）",
+        url: "https://zozo.jp/women-category/jacket-coat/"
+      },
+      {
+        id: "rain_shoes_unisex",
+        label: "防水スニーカー／レインシューズ",
+        shop: "Amazon レインシューズ 検索",
+        url: "https://www.amazon.co.jp/s?k=%E3%83%AC%E3%82%A4%E3%83%B3%E3%82%B7%E3%83%A5%E3%83%BC%E3%82%BA"
+      },
+      {
+        id: "light_outer_men",
+        label: "メンズ・ライトアウター（スウェット／シャツジャケット）",
+        shop: "GU ライトアウター",
+        url: "https://www.gu-global.com/jp/ja/search/?q=%E3%82%A2%E3%82%A6%E3%82%BF%E3%83%BC&gender=men"
+      },
+      {
+        id: "light_outer_women",
+        label: "レディース・トレンチ／薄手ジャケット",
+        shop: "ZOZOTOWN トレンチコート",
+        url: "https://zozo.jp/search/?dord=21&p_tpcsid=1269071"
+      },
+      {
+        id: "summer_top_men",
+        label: "メンズ・半袖Tシャツ／開襟シャツ",
+        shop: "ユニクロ Tシャツ",
+        url: "https://www.uniqlo.com/jp/ja/contents/feature/t-shirts/men"
+      },
+      {
+        id: "summer_top_women",
+        label: "レディース・ワンピース／涼しいトップス",
+        shop: "ZOZOTOWN ワンピース",
+        url: "https://zozo.jp/women-category/onepiece-tunic/onepiece/"
+      }
+    ];
+
+    window.addEventListener("DOMContentLoaded", () => {
+      const button     = document.getElementById("load");
+      const selectLoc  = document.getElementById("location");
+      const selectGen  = document.getElementById("gender");
+      const weatherEl  = document.getElementById("weather");
+      const fashionEl  = document.getElementById("fashion");
+      const tipsEl     = document.getElementById("tips");
+      const tagsEl     = document.getElementById("tags");
+
+      if (!button || !selectLoc || !selectGen) {
+        alert("HTML内の id（load / location / gender） を確認してください。");
+        return;
+      }
+
+      button.addEventListener("click", async () => {
+        const key = selectLoc.value;
+        const gender = selectGen.value || "men";
+        const loc = LOCATIONS[key] || LOCATIONS["tokyo"];
+
+        weatherEl.innerText = `「${loc.label} / ${gender === "men" ? "メンズ" : "レディース"}」の天気を取得中…`;
+
+        const url =
+          "https://api.open-meteo.com/v1/forecast" +
+          "?latitude=" + loc.lat +
+          "&longitude=" + loc.lon +
+          "&current_weather=true" +
+          "&daily=temperature_2m_max,temperature_2m_min" +
+          "&timezone=Asia%2FTokyo";
+
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error("HTTPエラー: " + res.status);
+
+          const data = await res.json();
+
+          const current = data.current_weather;
+          const temp = current.temperature;
+          const wind = current.windspeed;
+          const code = current.weathercode;
+          const time = current.time;
+
+          const todayDate = time.split("T")[0];
+          const dailyTimes = data.daily.time;
+          const indexToday = dailyTimes.indexOf(todayDate);
+
+          let tempMax = null;
+          let tempMin = null;
+          if (indexToday !== -1) {
+            tempMax = data.daily.temperature_2m_max[indexToday];
+            tempMin = data.daily.temperature_2m_min[indexToday];
+          }
+
+          const apparent = Math.round(temp - (wind * 0.15));
+          const weatherDesc = weatherCodeToText(code);
+          const weatherIcon = weatherCodeToIcon(code);
+          const category    = getWeatherCategory(code);
+          updateBackground(category); // 背景と雨アニメを更新
+
+          let weatherText =
+            `エリア: ${loc.label}\n` +
+            `スタイル: ${gender === "men" ? "メンズ" : "レディース"}\n` +
+            `時刻: ${time}（日本時間）\n` +
+            `現在の気温: ${temp}℃ / 体感: 約${apparent}℃\n` +
+            `風速: ${wind} m/s\n` +
+            `天気: ${weatherIcon} ${weatherDesc}`;
+
+          if (tempMax !== null && tempMin !== null) {
+            weatherText += `\n今日の予想: 最高 ${tempMax}℃ / 最低 ${tempMin}℃`;
+          }
+
+          weatherEl.innerText = weatherText;
+
+          const fashion = buildFashionAdvice(apparent, weatherDesc, gender);
+          const tips = buildTips(apparent, weatherDesc, wind);
+
+          fashionEl.innerText = fashion;
+          tipsEl.innerText = tips;
+
+          const tags = buildTags(apparent, weatherDesc, gender);
+          tagsEl.innerHTML = "";
+          tags.forEach(t => {
+            const span = document.createElement("span");
+            span.className = "tag";
+            span.textContent = t;
+            tagsEl.appendChild(span);
+          });
+
+          // おすすめアイテムを生成して表示
+          const items = buildItems(apparent, weatherDesc, gender);
+          renderItems(items);
+        } catch (err) {
+          console.error("エラー:", err);
+          weatherEl.innerText =
+            "天気データの取得に失敗しました。\n" +
+            "エラー内容: " + err.message;
+        }
+      });
+    });
+
+    // 天気コードをざっくり日本語に変換
+    function weatherCodeToText(code) {
+      if (code === 0) return "快晴";
+      if (code === 1 || code === 2 || code === 3) return "晴れ〜くもり";
+      if (code >= 51 && code <= 67) return "霧雨・小雨";
+      if (code >= 80 && code <= 82) return "にわか雨";
+      if (code >= 95) return "雷雨";
+      if (code >= 71 && code <= 77 || (code >= 85 && code <= 86)) return "雪・みぞれ";
+      return "くもり〜不安定";
+    }
+
+    // 天気コードからアイコン（絵文字）を返す
+    function weatherCodeToIcon(code) {
+      if (code === 0) return "☀️";
+      if (code === 1 || code === 2 || code === 3) return "⛅";
+      if (code >= 51 && code <= 67) return "🌦";
+      if (code >= 80 && code <= 82) return "🌧";
+      if (code >= 95) return "⛈";
+      if (code >= 71 && code <= 77 || (code >= 85 && code <= 86)) return "❄️";
+      return "☁️";
+    }
+
+    // 天気コードからカテゴリ（晴れ・曇り・雨・雪・雷）を返す
+    function getWeatherCategory(code) {
+      if (code === 0) return "sunny";
+      if (code === 1 || code === 2 || code === 3) return "cloudy";
+      if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return "rainy";
+      if (code >= 95) return "thunder";
+      if (code >= 71 && code <= 77 || (code >= 85 && code <= 86)) return "snowy";
+      return "cloudy";
+    }
+
+    // 背景用クラスを付け替える
+    function updateBackground(category) {
+      const body = document.body;
+      const classes = [
+        "weather-sunny",
+        "weather-cloudy",
+        "weather-rainy",
+        "weather-snowy",
+        "weather-thunder"
+      ];
+      body.classList.remove(...classes);
+      body.classList.add("weather-" + category);
+    }
+
+    // 気温・天気・性別から服装を決める
+    function buildFashionAdvice(apparent, weatherDesc, gender) {
+      let lines = [];
+      const isMen = (gender === "men");
+
+      if (apparent <= 5) {
+        if (isMen) {
+          lines.push("・冬本気モード：ロングコート or ダウンジャケット");
+          lines.push("・トップス：厚手ニット＋長袖カットソー");
+          lines.push("・ボトムス：裏起毛スウェット or デニム＋厚手ソックス");
+        } else {
+          lines.push("・冬本気モード：ロングコート or ダウン＋マフラー");
+          lines.push("・トップス：タートルニット＋インナー");
+          lines.push("・ボトムス：裏起毛パンツ or ロングスカート＋タイツ");
+        }
+      } else if (apparent <= 10) {
+        if (isMen) {
+          lines.push("・しっかり防寒：チェスターコート or 中綿ジャケット");
+          lines.push("・トップス：スウェット or ニット＋ヒートテック");
+          lines.push("・ボトムス：チノ or デニム（生地厚め）");
+        } else {
+          lines.push("・しっかり防寒：チェスター or キルティングコート");
+          lines.push("・トップス：ニット＋薄手インナー");
+          lines.push("・ボトムス：ワイドパンツ or ロングスカート＋タイツ");
+        }
+      } else if (apparent <= 17) {
+        if (isMen) {
+          lines.push("・ライトアウター：薄手ジャケット or スウェット＋インナーT");
+          lines.push("・昼間はアウターを脱いでもOKなレイヤードを意識");
+          lines.push("・ボトムス：チノパン or デニム（標準厚）");
+        } else {
+          lines.push("・ライトアウター：トレンチ or ジャケット");
+          lines.push("・トップス：ブラウス or 薄手ニット");
+          lines.push("・ボトムス：スラックス or ミモレスカート");
+        }
+      } else if (apparent <= 23) {
+        if (isMen) {
+          lines.push("・アウターなしでもOK：ロンT or 薄手シャツ1枚で快適");
+          lines.push("・朝晩用に薄手カーデ or シャツジャケットがあると安心");
+          lines.push("・ボトムス：テーパードパンツ or イージーパンツで軽さを");
+        } else {
+          lines.push("・アウターなしでもOK：ブラウス or カットソー1枚");
+          lines.push("・羽織り：薄手カーデ or シャツワンピをプラスしても◎");
+          lines.push("・ボトムス：フレアスカート or 落ち感のあるパンツ");
+        }
+      } else {
+        if (isMen) {
+          lines.push("・かなり暖かい・暑め：半袖Tシャツ or 開襟シャツ1枚");
+          lines.push("・通気性重視：リネン素材やドライ素材のトップス");
+          lines.push("・ボトムス：ショーツ or 薄手のイージーパンツ");
+        } else {
+          lines.push("・暑め：ノースリーブ or 半袖ワンピ／Tシャツ");
+          lines.push("・通気性重視：リネン・シアー素材など軽いアイテム");
+          lines.push("・ボトムス：フレアスカート or ワイドパンツ");
+        }
+      }
+
+      if (weatherDesc.includes("雨")) {
+        lines.push("");
+        lines.push("【雨対応】");
+        lines.push("・防水スニーカー or レザーシューズ（防水スプレー）");
+        lines.push("・アウターはフード付き or 撥水素材がおすすめ");
+        if (!isMen) lines.push("・ロングスカートの場合は裾が濡れにくい丈か要チェック");
+      } else if (weatherDesc.includes("雪")) {
+        lines.push("");
+        lines.push("【雪・みぞれ対応】");
+        lines.push("・滑りにくいソールの靴＋厚手ソックス");
+        lines.push("・パンツ／スカートの裾が濡れすぎない丈感を意識");
+      } else if (weatherDesc.includes("快晴") || weatherDesc.includes("晴れ")) {
+        lines.push("");
+        lines.push("【晴れの日の＋α】");
+        lines.push("・日差しが強そうならキャップ／バケットハット");
+        lines.push("・サングラスで目も守れると尚良し");
+      }
+
+      return lines.join("\n");
+    }
+
+    // ちょっとしたアドバイス
+    function buildTips(apparent, weatherDesc, wind) {
+      let tips = [];
+
+      if (apparent <= 10) {
+        tips.push("・屋内と屋外で寒暖差が大きいので、脱ぎ着しやすいレイヤードを意識。");
+      } else if (apparent >= 20) {
+        tips.push("・電車・室内は冷房／暖房で体感が変わるので、1枚羽織れるものがあると安心。");
+      }
+
+      if (wind >= 6) {
+        tips.push("・風が強めなので、軽い帽子は飛ばされないよう注意。");
+        tips.push("・体感温度が下がるので、首元・腰回りを冷やさないと楽。");
+      }
+
+      if (weatherDesc.includes("雨") || weatherDesc.includes("雪")) {
+        tips.push("・ボトムスの裾と靴周りの濡れ対策を優先。");
+        tips.push("・濡れると重くなるデニムより、速乾性のある素材もあり。");
+      }
+
+      if (weatherDesc.includes("快晴") || weatherDesc.includes("晴れ")) {
+        tips.push("・紫外線対策で、日焼け止め＋帽子 or サングラスがあると肌にも◎");
+      }
+
+      if (tips.length === 0) {
+        tips.push("・特別な注意点は少なめ。動きやすさとシルエット重視でOK。");
+      }
+
+      return tips.join("\n");
+    }
+
+    // タグを返す（メンズ／レディースも反映）
+    function buildTags(apparent, weatherDesc, gender) {
+      let tags = [];
+
+      if (apparent <= 5) tags.push("真冬コーデ");
+      else if (apparent <= 10) tags.push("冬コーデ");
+      else if (apparent <= 17) tags.push("ライトアウター");
+      else if (apparent <= 23) tags.push("ロンT1枚OK");
+      else tags.push("夏コーデ");
+
+      if (weatherDesc.includes("雨")) tags.push("レイン対応");
+      if (weatherDesc.includes("雪")) tags.push("雪対策");
+      if (weatherDesc.includes("晴れ") || weatherDesc.includes("快晴")) tags.push("UVケア");
+
+      if (apparent >= 18 && apparent <= 23) tags.push("デート日和");
+      if (apparent <= 10 && weatherDesc.includes("晴れ")) tags.push("映えコート日");
+
+      tags.push(gender === "men" ? "メンズ向け" : "レディース向け");
+
+      return tags;
+    }
+
+    // 気温・天気・性別から「どのカテゴリの商品を出すか」決める
+    function buildItems(apparent, weatherDesc, gender) {
+      const isMen = (gender === "men");
+      let categories = [];
+
+      // 寒いほど冬アウター
+      if (apparent <= 10) {
+        categories.push(isMen ? "winter_outer_men" : "winter_outer_women");
+      }
+      // そこまで寒くないけどアウター欲しいゾーン
+      else if (apparent <= 18) {
+        categories.push(isMen ? "light_outer_men" : "light_outer_women");
+      }
+      // 暑いゾーン
+      else if (apparent >= 23) {
+        categories.push(isMen ? "summer_top_men" : "summer_top_women");
+      }
+
+      // 雨ならレインシューズを必ず追加
+      if (weatherDesc.includes("雨")) {
+        categories.push("rain_shoes_unisex");
+      }
+
+      // categories に含まれる id を持つ商品を全部返す
+      const items = PRODUCT_DB.filter(p => categories.includes(p.id));
+      return items;
+    }
+
+    // #items の中身を描画する
+    function renderItems(items) {
+      const container = document.getElementById("items");
+      if (!container) return;
+
+      if (!items || items.length === 0) {
+        container.innerHTML = "<div style='font-size:12px;color:#6b7280;'>今日の条件に特に強くおすすめするアイテムはありません。</div>";
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.className = "items-list";
+
+      items.forEach(item => {
+        const card = document.createElement("div");
+        card.className = "item-card";
+
+        const title = document.createElement("div");
+        title.className = "item-title";
+        title.textContent = item.label;
+
+        const meta = document.createElement("div");
+        meta.className = "item-meta";
+        meta.textContent = item.shop;
+
+        const link = document.createElement("a");
+        link.className = "item-link";
+        link.href = item.url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "このカテゴリを見に行く";
+
+        card.appendChild(title);
+        card.appendChild(meta);
+        card.appendChild(link);
+        wrapper.appendChild(card);
+      });
+
+      container.innerHTML = "";
+      container.appendChild(wrapper);
+    }
+  </script>
+</body>
+</html>
